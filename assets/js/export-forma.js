@@ -222,6 +222,65 @@
     if (src.numFmt) dst.numFmt = src.numFmt;
   }
 
+  /**
+   * Увімкнути перенесення тексту та підібрати висоту рядків під вміст.
+   * Ширину колонок НЕ змінює.
+   * @param {Object} ws - ExcelJS worksheet
+   * @param {number} startRow - перший рядок даних (1-based)
+   * @param {number} rowCount - кількість рядків даних
+   * @param {number} [colCount=15]
+   */
+  function applyWrapAndAutoRowHeight(ws, startRow, rowCount, colCount) {
+    if (!ws || !rowCount || rowCount <= 0) return;
+    const cols = colCount || 15;
+    const LINE_PX = 15; // приблизно 1 рядок тексту (pt)
+    const MIN_H = 18;
+    const MAX_H = 180;
+    const PAD = 6;
+
+    // Ширини колонок (символів) — беремо з аркуша, без змін
+    const colWidths = [];
+    for (let c = 1; c <= cols; c++) {
+      const col = ws.getColumn(c);
+      const w = col && col.width ? Number(col.width) : 12;
+      colWidths[c] = Math.max(4, w);
+    }
+
+    for (let i = 0; i < rowCount; i++) {
+      const r = ws.getRow(startRow + i);
+      let maxLines = 1;
+
+      for (let c = 1; c <= cols; c++) {
+        const cell = r.getCell(c);
+        // Перенесення тексту, не чіпаючи горизонтальне вирівнювання
+        const prev = cell.alignment || {};
+        cell.alignment = {
+          horizontal: prev.horizontal || 'left',
+          vertical: 'top',
+          wrapText: true,
+          shrinkToFit: false
+        };
+
+        const raw = cell.value;
+        const text = raw == null ? '' : String(typeof raw === 'object' && raw.text != null ? raw.text : raw);
+        if (!text) continue;
+
+        const widthChars = colWidths[c] || 12;
+        // Приблизно 1 символ ≈ 1 одиниця ширини Excel; враховуємо явні \n
+        const paragraphs = text.split(/\r?\n/);
+        let lines = 0;
+        paragraphs.forEach(p => {
+          const len = p.length || 1;
+          lines += Math.max(1, Math.ceil(len / Math.max(1, widthChars * 0.95)));
+        });
+        if (lines > maxLines) maxLines = lines;
+      }
+
+      const height = Math.min(MAX_H, Math.max(MIN_H, maxLines * LINE_PX + PAD));
+      r.height = height;
+    }
+  }
+
   function setMetaCellValue(ws, rowNum, value) {
     if (!value) return;
     const bCell = ws.getCell(rowNum, 2);
@@ -291,6 +350,9 @@
         r.getCell(colIdx + 1).value = v;
       });
     });
+
+    // Перенесення тексту + автовисота рядків (ширину колонок не змінюємо)
+    applyWrapAndAutoRowHeight(ws, startRow, rowsData.length, 15);
   }
 
   function buildWorkbookFromScratch(rowsData, meta) {
@@ -382,12 +444,14 @@
         cell.font = { name: 'Calibri', size: 10 };
         cell.border = thinBorder;
         cell.alignment = {
-          vertical: 'middle',
+          vertical: 'top',
           horizontal: centeredCols.has(col) ? 'center' : 'left',
           wrapText: true
         };
       }
     }
+    // Автовисота лише для заповнених рядків даних
+    applyWrapAndAutoRowHeight(ws, 9, rowsData.length, 15);
 
     const f1Row = 9 + totalSlots;
     const f2Row = 10 + totalSlots;
@@ -441,6 +505,9 @@
         r.getCell(colIdx + 1).value = v;
       });
     });
+
+    // Перенесення тексту + автовисота рядків (ширину колонок не змінюємо)
+    applyWrapAndAutoRowHeight(ws, startRow, rowsData.length, 15);
   }
 
   /**
