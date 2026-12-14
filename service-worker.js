@@ -1,5 +1,5 @@
 /* Static application shell cache. Supabase/API requests are deliberately never cached. */
-const CACHE_NAME = 'needslist-shell-v3.2.19';
+const CACHE_NAME = 'needslist-shell-v3.2.20';
 const APP_FILES = [
   './', './index.html', './admin.html', './enterprise.html', './reports.html', './forma.html',
   './dashboard.html', './qa.html', './proposal.html', './portfolio.html',
