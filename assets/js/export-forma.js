@@ -166,19 +166,30 @@
     return 'Забезпечення стабільної та безпечної роботи об’єктів морського й внутрішнього водного транспорту.';
   }
 
-  function needTotalThousands(need) {
-    // Суми у формі — у тисячах одиниць валюти. Беремо total_usd з БД,
-    // або quantity × unit_price_usd, якщо total_usd відсутній.
-    let totalUsd = Number(need && need.total_usd);
-    if (!Number.isFinite(totalUsd) || totalUsd < 0) {
-      const qty = Number(need && need.quantity) || 0;
-      const price = Number(need && (need.unit_price_usd != null ? need.unit_price_usd : need.unit_price)) || 0;
-      totalUsd = qty * price;
+  function needTotalUsd(need) {
+    // total_usd з БД (generated), або quantity × unit_price_usd / unit_price
+    if (!need) return NaN;
+    if (need.total_usd != null && need.total_usd !== '') {
+      const t = Number(need.total_usd);
+      if (Number.isFinite(t) && t >= 0) return t;
     }
+    const qty = Number(need.quantity);
+    const price = Number(
+      need.unit_price_usd != null && need.unit_price_usd !== ''
+        ? need.unit_price_usd
+        : need.unit_price
+    );
+    if (Number.isFinite(qty) && Number.isFinite(price) && qty >= 0 && price >= 0) {
+      return Math.round(qty * price * 100) / 100;
+    }
+    return NaN;
+  }
+
+  function needTotalThousands(need) {
+    // У формі суми — у тисячах одиниць валюти
+    const totalUsd = needTotalUsd(need);
     if (!Number.isFinite(totalUsd) || totalUsd <= 0) return EM_DASH;
-    const thousands = totalUsd / 1000;
-    // Без зайвих нулів після коми, але зі збереженням точності до 0.01 тис. за потреби
-    return Math.round(thousands * 100) / 100;
+    return Math.round((totalUsd / 1000) * 100) / 100;
   }
 
   function mapNeedToFormRow(need, entMap) {
