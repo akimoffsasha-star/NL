@@ -350,7 +350,7 @@ function renderPicker() {
       const id = String(n.id);
       const ent = entMap[String(n.enterprise_id)];
       const sec = secMap[String(n.sector_id)];
-      const total = Number(n.quantity || 0) * Number(n.unit_price || 0);
+      const total = Number(n.total_usd != null ? n.total_usd : (Number(n.quantity || 0) * Number(n.unit_price_usd != null ? n.unit_price_usd : n.unit_price || 0)));
       return '<tr data-id="' + esc(id) + '">' +
         '<td><input type="checkbox" class="pick" data-id="' + esc(id) + '"' + (selectedIds.has(id) ? ' checked' : '') + '></td>' +
         '<td>' + esc(ent ? ent.name : '—') + '</td>' +
