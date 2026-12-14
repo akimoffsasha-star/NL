@@ -260,9 +260,10 @@ function setCurrentRows(rows) {
   $('metaDate').value = new Date().toLocaleDateString('uk-UA');
 
   const [eRes, sRes] = await Promise.all([
-    sb.from('nl_enterprises').select('id,name,name_en,code,region').order('name'),
+    sb.from('nl_enterprises').select('id,name,name_en,code').order('name'),
     sb.from('nl_sectors').select('id,code,name_ua,name_en').order('name_ua')
   ]);
+
   const ents = eRes.data || [];
   const secs = (sRes.data && sRes.data.length) ? sRes.data : (typeof FALLBACK_SECTORS !== 'undefined' ? FALLBACK_SECTORS : []);
   ents.forEach(x => { entMap[String(x.id)] = x; });
