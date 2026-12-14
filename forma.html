@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Форма проєктів — NeedsList</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/ui-polish.css">
+<meta name="theme-color" content="#0a2540">
+<script>
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    const l = document.createElement('link');
+    l.rel = 'manifest';
+    l.href = 'manifest.webmanifest';
+    document.head.appendChild(l);
+  }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/pdfmake.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/vfs_fonts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/export-forma.js"></script>
+<script src="assets/js/pwa.js" defer></script>
+<script src="assets/js/ui-motion.js" defer></script>
+<style>
+  .forma-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .forma-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+  .forma-editor-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; max-height: 62vh; }
+  .forma-editor { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 1400px; }
+  .forma-editor th { background: #eaf0f7; color: #0a2540; font-weight: 700; padding: 8px 6px; border: 1px solid #d5dde7; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+  .forma-editor td { border: 1px solid #d5dde7; padding: 4px; vertical-align: top; }
+  .forma-editor input, .forma-editor select, .forma-editor textarea {
+    width: 100%; min-width: 80px; font: inherit; padding: 5px 6px; border: 1px solid #c5d0dc;
+    border-radius: 4px; background: #fff; box-sizing: border-box;
+  }
+  .forma-editor textarea { min-height: 52px; resize: vertical; }
+  .forma-editor .col-narrow { max-width: 110px; }
+  .forma-editor .col-mid { min-width: 140px; }
+  .forma-editor .col-wide { min-width: 200px; }
+  .forma-editor tr.row-selected { background: #f0f7ff; }
+  .forma-editor .row-num { width: 36px; text-align: center; color: #64748b; font-variant-numeric: tabular-nums; }
+  .forma-hint { font-size: 13px; color: #64748b; margin: 0 0 10px; }
+  .badge-info { display: inline-block; background: #e8f0fe; color: #1e3a5f; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; }
+  .sheet-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+  .sheet-tabs button {
+    background: #f1f5f9; border: 1px solid #e2e8f0; color: #0a2540;
+    border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-weight: 600;
+  }
+  .sheet-tabs button.on { background: #0a2540; color: #fff; border-color: #0a2540; }
+  .sheet-tabs button .cnt {
+    display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 6px;
+    border-radius: 999px; background: rgba(255,255,255,.2); font-size: 11px;
+  }
+  .sheet-tabs button:not(.on) .cnt { background: #e2e8f0; color: #334155; }
+  .forma-editor tr.row-error { background: #fef2f2; }
+  .forma-editor tr.row-error.row-selected { background: #fde8e8; }
+  .forma-editor td.cell-error input,
+  .forma-editor td.cell-error select,
+  .forma-editor td.cell-error textarea {
+    border-color: #c0392b !important;
+    background: #fff5f5;
+    box-shadow: 0 0 0 1px rgba(192, 57, 43, 0.25);
+  }
+  .forma-error-box {
+    display: none;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #f5c2c2;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .forma-error-box.show { display: block; }
+  .forma-error-box ul { margin: 6px 0 0; padding-left: 1.2rem; }
+  .forma-error-box li { margin: 2px 0; }
+  .forma-editor th.col-hidden,
+  .forma-editor td.col-hidden { display: none; }
+  .btn-pdf { background: #7c3aed; color: #fff; }
+  .btn-word { background: #1d4ed8; color: #fff; }
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main class="report-main">
+  <section class="card">
+    <h2 style="margin:0 0 6px">Форма проєктів (Портал проєктів)</h2>
+    <p class="forma-hint">
+      Повний шаблон: аркуші <b>Проєкти</b>, <b>Угоди</b>, <b>Зразок</b>, <b>Списки</b>.
+      Оберіть потреби → сформуйте перелік → відредагуйте обидва аркуші на екрані → збережіть Excel.
+    </p>
+
+    <div class="bar" style="margin-bottom:12px">
+      <select id="ent"><option value="">Усі підприємства</option></select>
+      <select id="sec"><option value="">Усі сектори</option></select>
+      <select id="urg">
+        <option value="">Уся терміновість</option>
+        <option>нагальна</option>
+        <option>термінова</option>
+        <option>перспективна</option>
+      </select>
+      <select id="st">
+        <option value="">Усі статуси</option>
+        <option value="approved">Активна / схвалена</option>
+        <option value="new">Подана</option>
+        <option value="rejected">Уточнення</option>
+      </select>
+      <input id="q" placeholder="Пошук за назвою…" style="min-width:180px">
+      <button type="button" id="btnLoad" class="ghost">Оновити список</button>
+    </div>
+
+    <div class="bar" style="justify-content:space-between;align-items:center">
+      <span id="selInfo" class="badge-info">Відфільтровано: 0 · Обрано: 0</span>
+      <div>
+        <button type="button" id="btnSelectAll" class="ghost small">Обрати всі</button>
+        <button type="button" id="btnClearSel" class="ghost small">Зняти вибір</button>
+      </div>
+    </div>
+    <div id="pickerTable" class="wrap" style="margin-bottom:14px;max-height:240px;overflow:auto"></div>
+
+    <div class="bar" style="margin-bottom:8px;align-items:flex-end">
+      <label style="min-width:280px">Шаблон експорту
+        <select id="tplSelect">
+          <option value="portal_full">Портал проєктів — повний (Проєкти + Угоди)</option>
+          <option value="portal_projects">Портал — лише Проєкти</option>
+          <option value="portal_agreements">Портал — лише Угоди</option>
+          <option value="compact">Стислий реєстр (ключові поля)</option>
+        </select>
+      </label>
+      <span class="muted" id="tplHint" style="font-size:12.5px;max-width:420px">Повний шаблон forma.xlsx: аркуші Проєкти та Угоди.</span>
+    </div>
+    <div class="forma-actions">
+      <button type="button" id="btnBuild" class="danger">Сформувати перелік для редагування</button>
+      <button type="button" id="btnAddRow" class="ghost" hidden>＋ Додати рядок</button>
+      <button type="button" id="btnRemoveRows" class="ghost" hidden>Видалити обрані</button>
+      <button type="button" id="btnCopyToAgreements" class="ghost" hidden>Скопіювати назви в Угоди</button>
+      <button type="button" id="btnExport" class="btn-excel" hidden>⬇ Excel</button>
+      <button type="button" id="btnPdf" class="btn-pdf" hidden>PDF</button>
+      <button type="button" id="btnWord" class="btn-word" hidden>Word</button>
+    </div>
+  </section>
+
+  <section class="card" id="editorSection" hidden>
+    <h3 style="margin:0 0 10px">Розширене редагування перед збереженням</h3>
+
+    <div class="forma-meta">
+      <label>Структурний підрозділ
+        <input id="metaDept" value="Департамент морського та внутрішнього водного транспорту">
+      </label>
+      <label>Відповідальна особа
+        <input id="metaResp" placeholder="ПІБ">
+      </label>
+      <label>Дата подання
+        <input id="metaDate" type="text">
+      </label>
+    </div>
+
+    <div class="sheet-tabs" role="tablist">
+      <button type="button" class="on" data-sheet="projects" id="tabProjects">Проєкти <span class="cnt" id="cntProjects">0</span></button>
+      <button type="button" data-sheet="agreements" id="tabAgreements">Угоди <span class="cnt" id="cntAgreements">0</span></button>
+    </div>
+
+    <div id="formaErrorBox" class="forma-error-box" role="alert"></div>
+    <div class="forma-editor-wrap">
+      <table class="forma-editor" id="editorTable">
+        <thead id="editorHead"></thead>
+        <tbody id="editorBody"></tbody>
+      </table>
+    </div>
+    <p class="muted" style="margin-top:10px;font-size:12.5px" id="sheetHint">
+      Аркуш «Проєкти»: суми в тисячах одиниць валюти. Аркуш «Угоди»: суми угод — у млн, плани — у тис. грн.
+    </p>
+  </section>
+</main>
+
+<script>
+let U, filtered = [], selectedIds = new Set();
+let projectRows = [];
+let agreementRows = [];
+let activeSheet = 'projects';
+let entMap = {}, secMap = {};
+
+const FORM_TEMPLATES = {
+  portal_full: {
+    id: 'portal_full',
+    label: 'Портал проєктів — повний',
+    sheets: ['projects', 'agreements'],
+    visibleCols: { projects: null, agreements: null },
+    hint: 'Повний шаблон forma.xlsx: аркуші Проєкти та Угоди.'
+  },
+  portal_projects: {
+    id: 'portal_projects',
+    label: 'Портал — лише Проєкти',
+    sheets: ['projects'],
+    visibleCols: { projects: null, agreements: null },
+    hint: 'Експорт лише аркуша «Проєкти». Вкладка Угоди прихована.'
+  },
+  portal_agreements: {
+    id: 'portal_agreements',
+    label: 'Портал — лише Угоди',
+    sheets: ['agreements'],
+    visibleCols: { projects: null, agreements: null },
+    hint: 'Експорт лише аркуша «Угоди». Проєкти не включаються.'
+  },
+  compact: {
+    id: 'compact',
+    label: 'Стислий реєстр',
+    sheets: ['projects'],
+    visibleCols: {
+      projects: [0, 1, 2, 3, 4, 6, 7, 11, 14],
+      agreements: [0, 1, 2, 3, 4, 7, 8, 14]
+    },
+    hint: 'Стислий набір ключових полів. PDF/Word — компактна таблиця.'
+  }
+};
+
+function currentTemplate() {
+  const id = ($('tplSelect') && $('tplSelect').value) || 'portal_full';
+  return FORM_TEMPLATES[id] || FORM_TEMPLATES.portal_full;
+}
+
+function applyTemplateUI() {
+  const tpl = currentTemplate();
+  if ($('tplHint')) $('tplHint').textContent = tpl.hint;
+  const showAgr = tpl.sheets.includes('agreements');
+  const showProj = tpl.sheets.includes('projects');
+  if ($('tabProjects')) $('tabProjects').style.display = showProj ? '' : 'none';
+  if ($('tabAgreements')) $('tabAgreements').style.display = showAgr ? '' : 'none';
+  if ($('btnCopyToAgreements')) $('btnCopyToAgreements').style.display = showAgr ? '' : 'none';
+  if (activeSheet === 'agreements' && !showAgr && showProj) {
+    activeSheet = 'projects';
+    document.querySelectorAll('.sheet-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sheet === 'projects'));
+  } else if (activeSheet === 'projects' && !showProj && showAgr) {
+    activeSheet = 'agreements';
+    document.querySelectorAll('.sheet-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sheet === 'agreements'));
+  }
+  if ($('editorSection') && !$('editorSection').hidden) renderEditor();
+}
+
+
+const STATUS_LABEL = { approved: 'Активна', new: 'Подана', rejected: 'Уточнення' };
+
+function currentRows() {
+  return activeSheet === 'agreements' ? agreementRows : projectRows;
+}
+function setCurrentRows(rows) {
+  if (activeSheet === 'agreements') agreementRows = rows;
+  else projectRows = rows;
+}
+
+(async () => {
+  U = await requireUser('admin');
+  if (!U) return;
+  topbar(U);
+
+  $('metaDate').value = new Date().toLocaleDateString('uk-UA');
+
+  const [eRes, sRes] = await Promise.all([
+    sb.from('nl_enterprises').select('id,name,name_en,code,region').order('name'),
+    sb.from('nl_sectors').select('id,code,name_ua,name_en').order('name_ua')
+  ]);
+  const ents = eRes.data || [];
+  const secs = (sRes.data && sRes.data.length) ? sRes.data : (typeof FALLBACK_SECTORS !== 'undefined' ? FALLBACK_SECTORS : []);
+  ents.forEach(x => { entMap[String(x.id)] = x; });
+  secs.forEach(x => { secMap[String(x.id)] = x; });
+
+  $('ent').innerHTML = '<option value="">Усі підприємства</option>' +
+    ents.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('');
+  $('sec').innerHTML = '<option value="">Усі сектори</option>' +
+    secs.map(x => '<option value="' + esc(x.id) + '">' + esc(sectorFullName(x, 'uk')) + '</option>').join('');
+
+  ['ent', 'sec', 'urg', 'st'].forEach(id => $(id).addEventListener('change', loadNeeds));
+  $('q').addEventListener('input', () => { clearTimeout(window._fq); window._fq = setTimeout(renderPicker, 220); });
+  $('btnLoad').onclick = loadNeeds;
+  $('btnSelectAll').onclick = () => { selectedIds = new Set(filtered.map(n => String(n.id))); renderPicker(); };
+  $('btnClearSel').onclick = () => { selectedIds = new Set(); renderPicker(); };
+  $('btnBuild').onclick = buildEditor;
+  $('btnAddRow').onclick = addEmptyRow;
+  $('btnRemoveRows').onclick = removeSelectedEditorRows;
+  $('btnCopyToAgreements').onclick = copyProjectsToAgreements;
+  $('btnExport').onclick = doExport;
+  if ($('btnPdf')) $('btnPdf').onclick = () => exportFormaPdf();
+  if ($('btnWord')) $('btnWord').onclick = () => exportFormaWord();
+  if ($('tplSelect')) {
+    $('tplSelect').onchange = () => applyTemplateUI();
+    applyTemplateUI();
+  }
+
+  document.querySelectorAll('.sheet-tabs button').forEach(btn => {
+    btn.onclick = () => {
+      syncDomToModel();
+      activeSheet = btn.dataset.sheet;
+      document.querySelectorAll('.sheet-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+      renderEditor();
+      updateCounts();
+    };
+  });
+
+  await loadNeeds();
+})();
+
+async function loadNeeds() {
+  setStatus($('pickerTable'), { loading: true });
+  let q = sb.from('nl_needs').select('*').order('created_at', { ascending: false }).limit(800);
+  const ent = $('ent').value;
+  const sec = $('sec').value;
+  const urg = $('urg').value;
+  const st = $('st').value;
+  if (ent) q = q.eq('enterprise_id', ent);
+  if (sec) q = q.eq('sector_id', sec);
+  if (urg) q = q.eq('urgency', urg);
+  if (st) q = q.eq('status', st);
+  const { data, error } = await q;
+  if (error) {
+    setStatus($('pickerTable'), { error });
+    return;
+  }
+  filtered = data || [];
+  selectedIds = new Set();
+  renderPicker();
+}
+
+function renderPicker() {
+  const qq = ($('q').value || '').trim().toLowerCase();
+  let rows = filtered;
+  if (qq) {
+    rows = rows.filter(n => {
+      const hay = [n.name, n.name_en, n.specs, n.justification, (entMap[String(n.enterprise_id)] || {}).name]
+        .filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(qq);
+    });
+  }
+  $('selInfo').textContent = 'Відфільтровано: ' + rows.length + ' · Обрано: ' + selectedIds.size;
+
+  if (!rows.length) {
+    setStatus($('pickerTable'), { empty: 'Немає записів за вибраними критеріями.' });
+    return;
+  }
+
+  const html = '<table><thead><tr>' +
+    '<th style="width:36px"><input type="checkbox" id="pickAll" title="Усі на екрані"></th>' +
+    '<th>Підприємство</th><th>Сектор</th><th>Потреба</th><th>К-сть</th><th>Сума, USD</th><th>Терміновість</th><th>Статус</th>' +
+    '</tr></thead><tbody>' +
+    rows.map(n => {
+      const id = String(n.id);
+      const ent = entMap[String(n.enterprise_id)];
+      const sec = secMap[String(n.sector_id)];
+      const total = Number(n.quantity || 0) * Number(n.unit_price || 0);
+      return '<tr data-id="' + esc(id) + '">' +
+        '<td><input type="checkbox" class="pick" data-id="' + esc(id) + '"' + (selectedIds.has(id) ? ' checked' : '') + '></td>' +
+        '<td>' + esc(ent ? ent.name : '—') + '</td>' +
+        '<td>' + esc(sec ? sectorFullName(sec, 'uk') : '—') + '</td>' +
+        '<td>' + esc(n.name || n.name_en || '—') + '</td>' +
+        '<td>' + esc((n.quantity || '') + (n.unit ? ' ' + n.unit : '')) + '</td>' +
+        '<td class="r">' + fmt(total) + '</td>' +
+        '<td>' + esc(n.urgency || '') + '</td>' +
+        '<td>' + esc(STATUS_LABEL[n.status] || n.status || '') + '</td>' +
+        '</tr>';
+    }).join('') +
+    '</tbody></table>';
+
+  setStatus($('pickerTable'), { html });
+  const pickAll = $('pickAll');
+  if (pickAll) {
+    pickAll.onchange = () => {
+      rows.forEach(n => {
+        if (pickAll.checked) selectedIds.add(String(n.id));
+        else selectedIds.delete(String(n.id));
+      });
+      renderPicker();
+    };
+  }
+  $('pickerTable').querySelectorAll('.pick').forEach(cb => {
+    cb.onchange = () => {
+      if (cb.checked) selectedIds.add(cb.dataset.id);
+      else selectedIds.delete(cb.dataset.id);
+      $('selInfo').textContent = 'Відфільтровано: ' + rows.length + ' · Обрано: ' + selectedIds.size;
+    };
+  });
+}
+
+function emptyProjectRow() {
+  const empty = Array(15).fill('');
+  empty[0] = 'Новий';
+  empty[2] = (typeof FORMA_DIRECTION_DEFAULT !== 'undefined') ? FORMA_DIRECTION_DEFAULT : 'Морські порти та водні шляхи';
+  empty[4] = 'Не розпочато';
+  empty[6] = 'USD';
+  return { cells: empty, selected: false };
+}
+
+function emptyAgreementRow() {
+  const empty = Array(15).fill('');
+  empty[0] = 'Нова';
+  empty[2] = (typeof FORMA_DIRECTION_DEFAULT !== 'undefined') ? FORMA_DIRECTION_DEFAULT : 'Морські порти та водні шляхи';
+  empty[7] = 'USD';
+  return { cells: empty, selected: false };
+}
+
+function buildEditor() {
+  const chosen = filtered.filter(n => selectedIds.has(String(n.id)));
+  if (!chosen.length) {
+    toast('Позначте хоча б одну потребу.', 'warn');
+    return;
+  }
+  projectRows = chosen.map(n => ({
+    cells: mapNeedToFormRow(n, entMap).slice(),
+    selected: false
+  }));
+  if (!agreementRows.length) agreementRows = [];
+
+  activeSheet = 'projects';
+  document.querySelectorAll('.sheet-tabs button').forEach(b => {
+    b.classList.toggle('on', b.dataset.sheet === 'projects');
+  });
+
+  $('editorSection').hidden = false;
+  $('btnAddRow').hidden = false;
+  $('btnRemoveRows').hidden = false;
+  $('btnCopyToAgreements').hidden = false;
+  $('btnExport').hidden = false;
+  if ($('btnPdf')) $('btnPdf').hidden = false;
+  if ($('btnWord')) $('btnWord').hidden = false;
+  applyTemplateUI();
+  renderEditor();
+  updateCounts();
+  $('editorSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast('Сформовано ' + projectRows.length + ' проєкт(ів). Перейдіть на вкладку «Угоди» за потреби.', 'success');
+}
+
+function copyProjectsToAgreements() {
+  syncDomToModel();
+  if (!projectRows.length) {
+    toast('Немає рядків у Проєктах.', 'warn');
+    return;
+  }
+  const added = projectRows.map(pr => {
+    const cells = Array(15).fill('');
+    cells[0] = 'Нова';
+    cells[1] = pr.cells[1] || '';
+    cells[2] = pr.cells[2] || '';
+    cells[3] = pr.cells[3] || '';
+    cells[7] = pr.cells[6] || 'USD';
+    return { cells, selected: false };
+  });
+  agreementRows = agreementRows.concat(added);
+  activeSheet = 'agreements';
+  document.querySelectorAll('.sheet-tabs button').forEach(b => {
+    b.classList.toggle('on', b.dataset.sheet === 'agreements');
+  });
+  renderEditor();
+  updateCounts();
+  toast('Додано ' + added.length + ' рядків у Угоди. Заповніть партнера, суми тощо.', 'success');
+}
+
+function addEmptyRow() {
+  syncDomToModel();
+  const rows = currentRows();
+  rows.push(activeSheet === 'agreements' ? emptyAgreementRow() : emptyProjectRow());
+  setCurrentRows(rows);
+  renderEditor();
+  updateCounts();
+}
+
+function removeSelectedEditorRows() {
+  syncDomToModel();
+  const rows = currentRows();
+  const before = rows.length;
+  const next = rows.filter(r => !r.selected);
+  if (next.length === before) {
+    toast('Немає обраних рядків для видалення.', 'warn');
+    return;
+  }
+  setCurrentRows(next);
+  renderEditor();
+  updateCounts();
+  if (!projectRows.length && !agreementRows.length) {
+    $('editorSection').hidden = true;
+    $('btnAddRow').hidden = true;
+    $('btnRemoveRows').hidden = true;
+    $('btnCopyToAgreements').hidden = true;
+    $('btnExport').hidden = true;
+    if ($('btnPdf')) $('btnPdf').hidden = true;
+    if ($('btnWord')) $('btnWord').hidden = true;
+  }
+}
+
+function updateCounts() {
+  $('cntProjects').textContent = String(projectRows.length);
+  $('cntAgreements').textContent = String(agreementRows.length);
+}
+
+function syncDomToModel() {
+  const rows = currentRows();
+  $('editorBody').querySelectorAll('tr').forEach(tr => {
+    const idx = Number(tr.dataset.idx);
+    if (!rows[idx]) return;
+    tr.querySelectorAll('[data-col]').forEach(el => {
+      rows[idx].cells[Number(el.dataset.col)] = el.value;
+    });
+    const sel = tr.querySelector('.ed-sel');
+    if (sel) rows[idx].selected = sel.checked;
+  });
+}
+
+function renderEditor() {
+  const isAgr = activeSheet === 'agreements';
+  const headers = isAgr
+    ? (typeof UGOODY_HEADERS !== 'undefined' ? UGOODY_HEADERS : [])
+    : (typeof FORMA_HEADERS !== 'undefined' ? FORMA_HEADERS : []);
+  const directions = (typeof FORMA_DIRECTIONS !== 'undefined') ? FORMA_DIRECTIONS : [];
+  const aidTypes = (typeof UGOODY_AID_TYPES !== 'undefined') ? UGOODY_AID_TYPES : [];
+  const rows = currentRows();
+
+  $('sheetHint').textContent = isAgr
+    ? 'Аркуш «Угоди»: сума угоди та вибірка — у млн; план і касові видатки — у тис. грн. Заповнюйте лише нові/змінені угоди.'
+    : 'Аркуш «Проєкти»: суми в тисячах одиниць валюти. Чотири останні колонки — переважно для нових проєктів.';
+
+  const tpl = currentTemplate();
+  const visKey = isAgr ? 'agreements' : 'projects';
+  const vis = tpl.visibleCols[visKey];
+  const colVisible = (i) => !vis || vis.includes(i);
+
+  $('editorHead').innerHTML = '<tr><th class="row-num">#</th><th style="width:32px"></th>' +
+    headers.map((h, i) => {
+      let cls = (i === 1 || i === 10 || i === 12 || i === 14) ? 'col-wide' :
+        (i === 0 || i === 4 || i === 6 || i === 7 || i === 8) ? 'col-narrow' : 'col-mid';
+      if (!colVisible(i)) cls += ' col-hidden';
+      return '<th class="' + cls + '">' + esc(h) + '</th>';
+    }).join('') + '</tr>';
+
+  if (!rows.length) {
+    $('editorBody').innerHTML = '<tr><td colspan="17" class="muted" style="padding:16px;text-align:center">Немає рядків. Натисніть «＋ Додати рядок»' +
+      (isAgr ? ' або «Скопіювати назви в Угоди».' : '.') + '</td></tr>';
+    return;
+  }
+
+  $('editorBody').innerHTML = rows.map((r, idx) => {
+    const cells = r.cells;
+    return '<tr class="' + (r.selected ? 'row-selected' : '') + '" data-idx="' + idx + '">' +
+      '<td class="row-num">' + (idx + 1) + '</td>' +
+      '<td><input type="checkbox" class="ed-sel"' + (r.selected ? ' checked' : '') + '></td>' +
+      cells.map((val, col) => {
+        let html = cellEditor(isAgr, col, val, directions, aidTypes);
+        if (!colVisible(col)) {
+          if (html.indexOf('class="') >= 0) html = html.replace('class="', 'class="col-hidden ');
+          else html = html.replace('<td', '<td class="col-hidden"');
+        }
+        return html;
+      }).join('') +
+      '</tr>';
+  }).join('');
+
+  $('editorBody').querySelectorAll('tr').forEach(tr => {
+    const idx = Number(tr.dataset.idx);
+    const sel = tr.querySelector('.ed-sel');
+    if (sel) {
+      sel.onchange = () => {
+        currentRows()[idx].selected = sel.checked;
+        tr.classList.toggle('row-selected', sel.checked);
+      };
+    }
+    tr.querySelectorAll('input[data-col], select[data-col], textarea[data-col]').forEach(el => {
+      const col = Number(el.dataset.col);
+      const handler = () => {
+        currentRows()[idx].cells[col] = el.value;
+        // live clear of this cell error when user edits
+        const td = el.closest('td');
+        if (td) td.classList.remove('cell-error');
+      };
+      el.onchange = handler;
+      el.oninput = handler;
+    });
+  });
+  bindLiveValidation();
+}
+
+function cellEditor(isAgr, col, val, directions, aidTypes) {
+  const v = val == null ? '' : val;
+
+  if (col === 0) {
+    const opts = isAgr ? ['Нова', 'Зміни'] : ['Новий', 'Зміни'];
+    return '<td class="col-narrow"><select data-col="0">' +
+      opts.map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') +
+      '</select></td>';
+  }
+
+  if (col === 2 && directions.length) {
+    return '<td class="col-mid"><select data-col="2">' +
+      directions.map(o => '<option' + (v === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
+      '</select></td>';
+  }
+
+  if (!isAgr && col === 4) {
+    const states = ['Не розпочато', 'Готовий до фінансування', 'Реалізується', 'Завершено', 'Призупинено'];
+    return '<td class="col-narrow"><select data-col="4">' +
+      states.map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') +
+      (states.includes(v) ? '' : '<option selected>' + esc(v) + '</option>') +
+      '</select></td>';
+  }
+
+  if (isAgr && col === 5 && aidTypes.length) {
+    return '<td class="col-mid"><select data-col="5">' +
+      ['<option value=""></option>'].concat(
+        aidTypes.map(o => '<option' + (v === o ? ' selected' : '') + '>' + esc(o) + '</option>')
+      ).join('') +
+      (aidTypes.includes(v) || !v ? '' : '<option selected>' + esc(v) + '</option>') +
+      '</select></td>';
+  }
+
+  if ((!isAgr && col === 6) || (isAgr && col === 7)) {
+    return '<td class="col-narrow"><select data-col="' + col + '">' +
+      ['USD', 'EUR', 'UAH'].map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') +
+      '</select></td>';
+  }
+
+  // Date fields: projects col 5 (Строки), agreements col 6 (Дата підписання), col 13 (станом на)
+  if ((!isAgr && col === 5) || (isAgr && (col === 6 || col === 13))) {
+    return '<td class="col-mid"><input type="text" data-col="' + col + '" data-kind="date" placeholder="ДД.ММ.РРРР або ДД.ММ.РРРР – ДД.ММ.РРРР" value="' + esc(v) + '"></td>';
+  }
+
+  const wideCols = isAgr ? [1, 14] : [1, 10, 12, 14];
+  if (wideCols.includes(col)) {
+    return '<td class="col-wide"><textarea data-col="' + col + '" rows="2">' + esc(v) + '</textarea></td>';
+  }
+
+  return '<td class="col-mid"><input type="text" data-col="' + col + '" value="' + esc(v) + '"></td>';
+}
+
+/* ========== Validation ========== */
+
+function isBlankCell(v) {
+  const s = String(v == null ? '' : v).trim();
+  return !s || s === '—' || s === '–' || s === '-' || s === '—';
+}
+
+function isRowEmpty(cells) {
+  if (!cells || !cells.length) return true;
+  // ignore default-ish selects that don't mean real data
+  for (let i = 0; i < cells.length; i++) {
+    const s = String(cells[i] == null ? '' : cells[i]).trim();
+    if (!s) continue;
+    if (s === '—' || s === '–' || s === '-') continue;
+    // defaults that alone don't count as a filled row
+    if (i === 0 && (s === 'Новий' || s === 'Нова' || s === 'Зміни')) continue;
+    if (i === 2 && (typeof FORMA_DIRECTIONS !== 'undefined') && FORMA_DIRECTIONS.includes(s)) {
+      // direction alone is not enough
+      continue;
+    }
+    if ((i === 4 && (s === 'Не розпочато')) || (i === 6 && (s === 'USD' || s === 'EUR' || s === 'UAH')) || (i === 7 && (s === 'USD' || s === 'EUR' || s === 'UAH'))) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** Accepts DD.MM.YYYY, DD.MM.YYYY – DD.MM.YYYY, YYYY-MM-DD, or month ranges like 03.2027 – 12.2028 */
+function parseUaDateToken(token) {
+  const t = String(token || '').trim();
+  if (!t) return null;
+  let m = t.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (m) {
+    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) return dt;
+    return false;
+  }
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) return dt;
+    return false;
+  }
+  m = t.match(/^(\d{2})\.(\d{4})$/);
+  if (m) {
+    const mo = Number(m[1]), y = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && y >= 1990 && y <= 2100) return new Date(y, mo - 1, 1);
+    return false;
+  }
+  return false;
+}
+
+function validateDateValue(raw, allowRange) {
+  const s = String(raw || '').trim();
+  if (!s || isBlankCell(s)) return { ok: true };
+  // range separators
+  const parts = s.split(/\s*[–—-]\s*|\s+до\s+/i).map(x => x.trim()).filter(Boolean);
+  if (parts.length === 1) {
+    const r = parseUaDateToken(parts[0]);
+    if (r === false) return { ok: false, msg: 'некоректна дата (очікується ДД.ММ.РРРР або ММ.РРРР)' };
+    return { ok: true };
+  }
+  if (!allowRange) {
+    return { ok: false, msg: 'очікується одна дата ДД.ММ.РРРР' };
+  }
+  if (parts.length !== 2) {
+    return { ok: false, msg: 'діапазон дат: «ДД.ММ.РРРР – ДД.ММ.РРРР»' };
+  }
+  const a = parseUaDateToken(parts[0]);
+  const b = parseUaDateToken(parts[1]);
+  if (a === false || b === false) {
+    return { ok: false, msg: 'некоректна дата в діапазоні' };
+  }
+  if (a && b && a > b) {
+    return { ok: false, msg: 'дата початку пізніше за дату завершення' };
+  }
+  return { ok: true };
+}
+
+function validateNumberValue(raw) {
+  const s = String(raw || '').trim();
+  if (!s || isBlankCell(s)) return { ok: true };
+  const n = Number(s.replace(/\s/g, '').replace(',', '.'));
+  if (Number.isNaN(n)) return { ok: false, msg: 'має бути число' };
+  if (n < 0) return { ok: false, msg: 'не може бути від’ємним' };
+  return { ok: true };
+}
+
+/**
+ * @returns {{ errors: string[], rowErrors: Map<number, Set<number>> }}
+ * rowErrors: rowIndex -> set of column indexes with errors
+ */
+function validateSheet(rows, isAgr) {
+  const errors = [];
+  const rowErrors = new Map();
+  const sheetName = isAgr ? 'Угоди' : 'Проєкти';
+
+  const mark = (ri, col, msg) => {
+    errors.push(sheetName + ', рядок ' + (ri + 1) + ': ' + msg);
+    if (!rowErrors.has(ri)) rowErrors.set(ri, new Set());
+    rowErrors.get(ri).add(col);
+  };
+
+  rows.forEach((r, ri) => {
+    const cells = r.cells || r;
+    if (isRowEmpty(cells)) {
+      mark(ri, 1, 'порожній рядок — заповніть або видаліть');
+      return;
+    }
+
+    const kind = String(cells[0] || '').trim();
+    const isNew = kind === 'Новий' || kind === 'Нова';
+    const name = String(cells[1] || '').trim();
+
+    if (isBlankCell(name)) {
+      mark(ri, 1, 'заповніть «Назва проєкту»');
+    }
+
+    if (isAgr) {
+      // Угоди
+      if (isNew && isBlankCell(cells[4])) {
+        mark(ri, 4, 'для нової угоди вкажіть «Фінансовий партнер»');
+      }
+      // Дата підписання
+      if (!isBlankCell(cells[6])) {
+        const d = validateDateValue(cells[6], false);
+        if (!d.ok) mark(ri, 6, '«Дата підписання»: ' + d.msg);
+      }
+      // Вибірка та видатки станом на
+      if (!isBlankCell(cells[13])) {
+        const d = validateDateValue(cells[13], false);
+        if (!d.ok) mark(ri, 13, '«Вибірка та видатки станом на»: ' + d.msg);
+      }
+      [8, 9, 11, 12].forEach(col => {
+        if (isBlankCell(cells[col])) return;
+        const n = validateNumberValue(cells[col]);
+        if (!n.ok) {
+          const labels = { 8: 'Сума угоди, млн', 9: 'Вибірка, млн', 11: 'План на поточний рік', 12: 'Касові видатки' };
+          mark(ri, col, '«' + (labels[col] || col) + '»: ' + n.msg);
+        }
+      });
+    } else {
+      // Проєкти
+      if (isNew) {
+        if (isBlankCell(cells[3])) mark(ri, 3, 'для нового проєкту вкажіть «Виконавець»');
+        if (isBlankCell(cells[2])) mark(ri, 2, 'для нового проєкту вкажіть «Напрям»');
+      }
+      // Строки
+      if (!isBlankCell(cells[5])) {
+        const d = validateDateValue(cells[5], true);
+        if (!d.ok) mark(ri, 5, '«Строки»: ' + d.msg);
+      }
+      [7, 8].forEach(col => {
+        if (isBlankCell(cells[col])) return;
+        const n = validateNumberValue(cells[col]);
+        if (!n.ok) {
+          mark(ri, col, (col === 7 ? '«Загальна потреба»' : '«Забезпечено»') + ': ' + n.msg);
+        }
+      });
+    }
+  });
+
+  return { errors, rowErrors };
+}
+
+function showValidationErrors(list) {
+  const box = $('formaErrorBox');
+  if (!box) return;
+  if (!list.length) {
+    box.classList.remove('show');
+    box.innerHTML = '';
+    return;
+  }
+  const shown = list.slice(0, 8);
+  box.innerHTML = '<b>Виправте помилки перед збереженням (' + list.length + '):</b><ul>' +
+    shown.map(e => '<li>' + esc(e) + '</li>').join('') +
+    (list.length > 8 ? '<li>… і ще ' + (list.length - 8) + '</li>' : '') +
+    '</ul>';
+  box.classList.add('show');
+}
+
+function applyErrorHighlight(rowErrors) {
+  $('editorBody').querySelectorAll('tr').forEach(tr => {
+    const idx = Number(tr.dataset.idx);
+    const cols = rowErrors.get(idx);
+    tr.classList.toggle('row-error', !!(cols && cols.size));
+    tr.querySelectorAll('td').forEach(td => td.classList.remove('cell-error'));
+    if (!cols) return;
+    tr.querySelectorAll('[data-col]').forEach(el => {
+      const c = Number(el.dataset.col);
+      if (cols.has(c)) {
+        const td = el.closest('td');
+        if (td) td.classList.add('cell-error');
+      }
+    });
+  });
+}
+
+function clearErrorHighlight() {
+  showValidationErrors([]);
+  $('editorBody').querySelectorAll('tr.row-error').forEach(tr => tr.classList.remove('row-error'));
+  $('editorBody').querySelectorAll('td.cell-error').forEach(td => td.classList.remove('cell-error'));
+}
+
+function bindLiveValidation() {
+  $('editorBody').querySelectorAll('input[data-kind="date"]').forEach(el => {
+    el.addEventListener('blur', () => {
+      const raw = el.value.trim();
+      if (!raw) {
+        el.closest('td')?.classList.remove('cell-error');
+        return;
+      }
+      const isAgr = activeSheet === 'agreements';
+      const col = Number(el.dataset.col);
+      const allowRange = !isAgr && col === 5;
+      const r = validateDateValue(raw, allowRange);
+      const td = el.closest('td');
+      if (td) td.classList.toggle('cell-error', !r.ok);
+      if (!r.ok) toast(r.msg, 'warn', 3200);
+    });
+  });
+}
+
+// Hook into existing renderEditor end — we patch by wrapping calls after renderEditor body bindings
+const _origRenderEditorEnd = null; // placeholder; bindLiveValidation called from patched renderEditor
+
+async function doExport() {
+  syncDomToModel();
+
+  // Drop trailing/leading empty rows automatically, keep middle empties as errors
+  const prune = (arr) => {
+    let a = arr.slice();
+    while (a.length && isRowEmpty(a[0].cells)) a.shift();
+    while (a.length && isRowEmpty(a[a.length - 1].cells)) a.pop();
+    return a;
+  };
+  projectRows = prune(projectRows);
+  agreementRows = prune(agreementRows);
+  updateCounts();
+  renderEditor();
+
+  if (!projectRows.length && !agreementRows.length) {
+    toast('Немає рядків для експорту.', 'warn');
+    showValidationErrors(['Додайте хоча б один непорожній рядок у Проєкти або Угоди.']);
+    return;
+  }
+
+  const tplV = currentTemplate();
+  const vp = tplV.sheets.includes('projects') ? validateSheet(projectRows, false) : { errors: [], rowErrors: new Map() };
+  const va = tplV.sheets.includes('agreements') ? validateSheet(agreementRows, true) : { errors: [], rowErrors: new Map() };
+  const allErrors = vp.errors.concat(va.errors);
+
+  // Highlight on active sheet
+  const activeMap = activeSheet === 'agreements' ? va.rowErrors : vp.rowErrors;
+  applyErrorHighlight(activeMap);
+  showValidationErrors(allErrors);
+
+  if (allErrors.length) {
+    toast('Є помилки валідації (' + allErrors.length + '). Виправте підсвічені поля.', 'error');
+    // If errors are on the other sheet, switch to it
+    if (activeSheet === 'projects' && vp.errors.length === 0 && va.errors.length) {
+      activeSheet = 'agreements';
+      document.querySelectorAll('.sheet-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sheet === 'agreements'));
+      renderEditor();
+      applyErrorHighlight(va.rowErrors);
+    } else if (activeSheet === 'agreements' && va.errors.length === 0 && vp.errors.length) {
+      activeSheet = 'projects';
+      document.querySelectorAll('.sheet-tabs button').forEach(b => b.classList.toggle('on', b.dataset.sheet === 'projects'));
+      renderEditor();
+      applyErrorHighlight(vp.rowErrors);
+    }
+    return;
+  }
+
+clearErrorHighlight();
+  const tpl = currentTemplate();
+  const proj = tpl.sheets.includes('projects') ? projectRows.map(r => r.cells.slice(0, 15)) : [];
+  const agr = tpl.sheets.includes('agreements') ? agreementRows.map(r => r.cells.slice(0, 15)) : [];
+  if (!proj.length && !agr.length) {
+    toast('За обраним шаблоном немає рядків для експорту.', 'warn');
+    return;
+  }
+  await exportNeedsFormExcel(proj, Object.values(entMap), {
+    preMapped: true,
+    agreementRows: agr,
+    department: $('metaDept').value.trim(),
+    responsible: $('metaResp').value.trim(),
+    dateStr: $('metaDate').value.trim() || new Date().toLocaleDateString('uk-UA')
+  });
+}
+
+function formaMeta() {
+  return {
+    department: ($('metaDept') && $('metaDept').value.trim()) || 'Департамент морського та внутрішнього водного транспорту',
+    responsible: ($('metaResp') && $('metaResp').value.trim()) || '',
+    dateStr: ($('metaDate') && $('metaDate').value.trim()) || new Date().toLocaleDateString('uk-UA'),
+    tpl: currentTemplate()
+  };
+}
+
+function collectFormaTables() {
+  syncDomToModel();
+  const tpl = currentTemplate();
+  const out = [];
+  if (tpl.sheets.includes('projects') && projectRows.length) {
+    const headers = (typeof FORMA_HEADERS !== 'undefined') ? FORMA_HEADERS : [];
+    const vis = tpl.visibleCols.projects;
+    const cols = vis || headers.map((_, i) => i);
+    out.push({
+      title: 'Проєкти',
+      headers: cols.map(i => headers[i] || ('Col ' + i)),
+      rows: projectRows.filter(r => !isRowEmpty(r.cells)).map(r => cols.map(i => String(r.cells[i] == null ? '' : r.cells[i])))
+    });
+  }
+  if (tpl.sheets.includes('agreements') && agreementRows.length) {
+    const headers = (typeof UGOODY_HEADERS !== 'undefined') ? UGOODY_HEADERS : [];
+    const vis = tpl.visibleCols.agreements;
+    const cols = vis || headers.map((_, i) => i);
+    out.push({
+      title: 'Угоди',
+      headers: cols.map(i => headers[i] || ('Col ' + i)),
+      rows: agreementRows.filter(r => !isRowEmpty(r.cells)).map(r => cols.map(i => String(r.cells[i] == null ? '' : r.cells[i])))
+    });
+  }
+  return out;
+}
+
+function exportFormaPdf() {
+  const tables = collectFormaTables();
+  if (!tables.length || tables.every(tb => !tb.rows.length)) {
+    toast('Немає даних для PDF. Спочатку сформуйте перелік.', 'warn');
+    return;
+  }
+  const tpl = currentTemplate();
+  const vp = tpl.sheets.includes('projects') ? validateSheet(projectRows, false) : { errors: [], rowErrors: new Map() };
+  const va = tpl.sheets.includes('agreements') ? validateSheet(agreementRows, true) : { errors: [], rowErrors: new Map() };
+  const errs = vp.errors.concat(va.errors);
+  if (errs.length) {
+    showValidationErrors(errs);
+    applyErrorHighlight(activeSheet === 'agreements' ? va.rowErrors : vp.rowErrors);
+    toast('Виправте помилки перед PDF (' + errs.length + ').', 'error');
+    return;
+  }
+  if (typeof pdfMake === 'undefined') {
+    toast('PDF-бібліотека недоступна — відкрито системний друк', 'warn');
+    window.print();
+    return;
+  }
+
+  toast('Формування PDF…', 'info', 2500);
+  // defer so UI can paint the toast
+  setTimeout(function () {
+    try {
+      buildAndDownloadFormaPdf(tables, formaMeta());
+    } catch (e) {
+      console.error(e);
+      toast('Помилка генерації PDF: ' + (e.message || e), 'error');
+    }
+  }, 30);
+}
+
+/** Truncate long strings to keep PDF layout fast and readable */
+function pdfClip(s, max) {
+  const str = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  if (str.length <= max) return str;
+  return str.slice(0, max - 1) + '…';
+}
+
+/**
+ * Prefer a readable column set for PDF when the sheet is very wide.
+ * Full 15-col tables are slow and nearly unreadable on A4 landscape.
+ */
+function pdfOptimizeTable(tb) {
+  const n = tb.headers.length;
+  const CLIP_SHORT = 48;
+  const CLIP_LONG = 110;
+  // indices that are typically long text in our forms
+  const longHint = /обґрунтування|результат|змінил|приміт|назва/i;
+
+  if (n <= 9) {
+    return {
+      title: tb.title,
+      headers: tb.headers.map(h => pdfClip(h, 28)),
+      rows: tb.rows.map(row => row.map((c, i) =>
+        pdfClip(c, longHint.test(tb.headers[i] || '') ? CLIP_LONG : CLIP_SHORT)
+      ))
+    };
+  }
+
+  // Wide sheet → keep identity + money + one text field
+  // Heuristic: first 5 cols + last 2 (often region/result or notes)
+  const keepIdx = [];
+  for (let i = 0; i < Math.min(5, n); i++) keepIdx.push(i);
+  if (n > 7) keepIdx.push(n - 2, n - 1);
+  else if (n > 5) {
+    for (let i = 5; i < n; i++) keepIdx.push(i);
+  }
+  const uniq = [...new Set(keepIdx)].filter(i => i >= 0 && i < n).sort((a, b) => a - b);
+
+  return {
+    title: tb.title + ' (скорочений вигляд для PDF)',
+    headers: uniq.map(i => pdfClip(tb.headers[i], 28)),
+    rows: tb.rows.map(row => uniq.map(i =>
+      pdfClip(row[i], longHint.test(tb.headers[i] || '') ? CLIP_LONG : CLIP_SHORT)
+    )),
+    _note: 'Повний набір колонок доступний у Excel. У PDF показано ключові поля.'
+  };
+}
+
+function pdfColWidths(colCount) {
+  // Fixed widths (pt) for A4 landscape usable ~800pt — faster than 'auto'
+  const usable = 780;
+  if (colCount <= 1) return ['*'];
+  if (colCount === 2) return [120, '*'];
+  // name column (index 1) gets flex
+  const base = Math.floor(usable / colCount);
+  const widths = [];
+  for (let i = 0; i < colCount; i++) {
+    if (i === 1) widths.push('*');
+    else if (i === 0) widths.push(Math.min(52, base));
+    else widths.push(Math.max(36, Math.min(70, base)));
+  }
+  return widths;
+}
+
+function buildPdfTableBody(headers, rows) {
+  const head = headers.map(h => ({ text: h, style: 'th', noWrap: false }));
+  const body = [head];
+  for (let r = 0; r < rows.length; r++) {
+    const odd = r % 2 === 1;
+    body.push(rows[r].map(c => ({
+      text: c,
+      style: odd ? 'tdAlt' : 'td',
+      noWrap: false
+    })));
+  }
+  return body;
+}
+
+function buildAndDownloadFormaPdf(tables, meta) {
+  const ROW_CHUNK = 35; // rows per table block — avoids huge single table layout cost
+  const content = [
+    {
+      columns: [
+        {
+          width: '*',
+          stack: [
+            { text: 'МІНІСТЕРСТВО З ВІДНОВЛЕННЯ, ІНФРАСТРУКТУРИ ТА ТРАНСПОРТУ УКРАЇНИ', style: 'org' },
+            { text: 'Форма проєктів / Портал проєктів', style: 'title' },
+            { text: meta.tpl.label, style: 'subtitle' }
+          ]
+        },
+        {
+          width: 150,
+          alignment: 'right',
+          stack: [
+            { text: 'Дата подання', style: 'metaLabel' },
+            { text: meta.dateStr, style: 'metaValue' },
+            { text: pdfClip(meta.department, 60), style: 'metaLabel', margin: [0, 4, 0, 0] }
+          ].concat(meta.responsible ? [{ text: pdfClip(meta.responsible, 40), style: 'metaValue' }] : [])
+        }
+      ],
+      margin: [0, 0, 0, 8]
+    }
+  ];
+
+  let totalRows = 0;
+  tables.forEach((rawTb, tIdx) => {
+    const tb = pdfOptimizeTable(rawTb);
+    totalRows += tb.rows.length;
+    content.push({
+      text: tb.title + ' · ' + tb.rows.length + ' рядків',
+      style: 'sectionTitle',
+      margin: [0, tIdx === 0 ? 4 : 10, 0, 4]
+    });
+    if (tb._note) {
+      content.push({ text: tb._note, style: 'disclaimer', margin: [0, 0, 0, 4] });
+    }
+
+    const widths = pdfColWidths(tb.headers.length);
+    // chunk rows for layout performance
+    for (let offset = 0; offset < tb.rows.length; offset += ROW_CHUNK) {
+      const slice = tb.rows.slice(offset, offset + ROW_CHUNK);
+      const body = buildPdfTableBody(tb.headers, slice);
+      const node = {
+        table: {
+          headerRows: 1,
+          widths: widths,
+          body: body,
+          dontBreakRows: false
+        },
+        layout: {
+          hLineWidth: function (i, node) { return i === 0 || i === 1 || i === node.table.body.length ? 0.7 : 0.3; },
+          vLineWidth: function () { return 0.3; },
+          hLineColor: function (i) { return i <= 1 ? '#0b3a6f' : '#cbd5e1'; },
+          vLineColor: function () { return '#e2e8f0'; },
+          paddingLeft: function () { return 3; },
+          paddingRight: function () { return 3; },
+          paddingTop: function () { return 2; },
+          paddingBottom: function () { return 2; }
+        },
+        margin: [0, 0, 0, 6]
+      };
+      if (offset > 0) node.pageBreak = 'before';
+      content.push(node);
+    }
+  });
+
+  content.push({
+    text: 'Подана інформація не містить відомостей з обмеженим доступом і може бути оприлюднена.',
+    style: 'disclaimer',
+    margin: [0, 10, 0, 0]
+  });
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  const doc = {
+    pageSize: 'A4',
+    pageOrientation: 'landscape',
+    pageMargins: [16, 20, 16, 24],
+    compress: true,
+    content: content,
+    footer: function (currentPage, pageCount) {
+      return {
+        text: 'Сторінка ' + currentPage + ' з ' + pageCount + '  ·  NeedsList · ' + totalRows + ' поз.',
+        alignment: 'center',
+        fontSize: 7,
+        color: '#64748b',
+        margin: [0, 4, 0, 0]
+      };
+    },
+    styles: {
+      org: { fontSize: 7.5, color: '#64748b', margin: [0, 0, 0, 1] },
+      title: { fontSize: 11, bold: true, color: '#0b3a6f' },
+      subtitle: { fontSize: 8.5, color: '#1f6fa8' },
+      metaLabel: { fontSize: 7, color: '#64748b' },
+      metaValue: { fontSize: 8.5, bold: true, color: '#0b3a6f' },
+      sectionTitle: { fontSize: 9.5, bold: true, color: '#0b3a6f' },
+      th: { fontSize: 6.5, bold: true, fillColor: '#0b3a6f', color: '#ffffff' },
+      td: { fontSize: 6.5, color: '#1b2733' },
+      tdAlt: { fontSize: 6.5, color: '#1b2733', fillColor: '#f8fafc' },
+      disclaimer: { fontSize: 7, color: '#64748b', italics: true }
+    },
+    defaultStyle: { fontSize: 6.5, color: '#1b2733' }
+  };
+
+  // getBuffer is often faster to fail early; still use download for UX
+  pdfMake.createPdf(doc).download('Forma_proekty_' + meta.tpl.id + '_' + stamp + '.pdf', function () {
+    toast('PDF сформовано (' + totalRows + ' рядків)', 'success');
+  });
+}
+
+function exportFormaWord() {
+  const tables = collectFormaTables();
+  if (!tables.length || tables.every(tb => !tb.rows.length)) {
+    toast('Немає даних для Word. Спочатку сформуйте перелік.', 'warn');
+    return;
+  }
+  const vp = validateSheet(projectRows, false);
+  const va = validateSheet(agreementRows, true);
+  const tpl = currentTemplate();
+  let errs = [];
+  if (tpl.sheets.includes('projects')) errs = errs.concat(vp.errors);
+  if (tpl.sheets.includes('agreements')) errs = errs.concat(va.errors);
+  if (errs.length) {
+    showValidationErrors(errs);
+    applyErrorHighlight(activeSheet === 'agreements' ? va.rowErrors : vp.rowErrors);
+    toast('Виправте помилки перед Word (' + errs.length + ').', 'error');
+    return;
+  }
+  const meta = formaMeta();
+  const stamp = new Date().toISOString().slice(0, 10);
+  let body = '';
+  tables.forEach(tb => {
+    body += '<h2>' + esc(tb.title) + '</h2>';
+    body += '<table border="1" cellspacing="0" cellpadding="4"><thead><tr>' +
+      tb.headers.map(h => '<th>' + esc(h) + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      tb.rows.map(row => '<tr>' + row.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table>';
+  });
+  const html = [
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+    '<head><meta charset="utf-8">',
+    '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->',
+    '<style>body{font-family:Times New Roman,Times,serif;font-size:11pt;color:#1b2733}h1{color:#0b3a6f;font-size:16pt;margin:0 0 4pt}h2{color:#0b3a6f;font-size:13pt;margin:14pt 0 6pt}.meta{color:#64748b;font-size:9pt;margin-bottom:12pt}@page Section1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt 36pt 36pt 36pt}div.Section1{page:Section1}table{border-collapse:collapse;width:100%}th,td{border:1px solid #94a3b8;padding:4pt;vertical-align:top;font-size:9pt}th{background:#0b3a6f;color:#fff}</style>',
+    '</head><body><div class="Section1">',
+    '<h1>Форма проєктів / Портал проєктів</h1>',
+    '<p class="meta">' + esc(meta.tpl.label) + '<br>' + esc(meta.department) +
+      (meta.responsible ? '<br>Відповідальний: ' + esc(meta.responsible) : '') +
+      '<br>Дата: ' + esc(meta.dateStr) + '</p>',
+    body,
+    '<p class="meta" style="margin-top:16pt">Подана інформація не містить відомостей з обмеженим доступом і може бути оприлюднена.</p>',
+    '</div></body></html>'
+  ].join('');
+  const blob = new Blob(['\uFEFF' + html], { type: 'application/msword' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Forma_proekty_' + meta.tpl.id + '_' + stamp + '.doc';
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+  toast('Word-документ сформовано', 'success');
+}
+
+
+</script>
+</body>
+</html>
