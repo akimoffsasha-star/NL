@@ -166,6 +166,21 @@
     return 'Забезпечення стабільної та безпечної роботи об’єктів морського й внутрішнього водного транспорту.';
   }
 
+  function needTotalThousands(need) {
+    // Суми у формі — у тисячах одиниць валюти. Беремо total_usd з БД,
+    // або quantity × unit_price_usd, якщо total_usd відсутній.
+    let totalUsd = Number(need && need.total_usd);
+    if (!Number.isFinite(totalUsd) || totalUsd < 0) {
+      const qty = Number(need && need.quantity) || 0;
+      const price = Number(need && (need.unit_price_usd != null ? need.unit_price_usd : need.unit_price)) || 0;
+      totalUsd = qty * price;
+    }
+    if (!Number.isFinite(totalUsd) || totalUsd <= 0) return EM_DASH;
+    const thousands = totalUsd / 1000;
+    // Без зайвих нулів після коми, але зі збереженням точності до 0.01 тис. за потреби
+    return Math.round(thousands * 100) / 100;
+  }
+
   function mapNeedToFormRow(need, entMap) {
     const ent = entMap[String(need.enterprise_id)] || null;
     const entName = ent ? (ent.name || ent.name_en || '') : '';
@@ -180,7 +195,7 @@
       'Не розпочато',                                   // 5. E: Стан реалізації
       '',                                               // 6. F: Строки (початок – завершення) — не заповнюється
       'USD',                                            // 7. G: Валюта
-      EM_DASH,                                          // 8. H: Загальна потреба, тис.
+      needTotalThousands(need),                          // 8. H: Загальна потреба, тис. (з БД)
       EM_DASH,                                          // 9. I: Забезпечено, тис.
       EM_DASH,                                          // 10. J: Джерело фінансування / партнер
       '',                                               // 11. K: Що змінилося, результати, коментар
