@@ -343,11 +343,30 @@
       try { ws.mergeCells(newF2, 1, newF2, 15); } catch (_) {}
     }
 
-    // Записуємо рядки даних у 9..9+rowsData.length-1
+    // Еталон стилю — перший рядок даних шаблону (рядок 9).
+    // Деякі останні слоти шаблону (напр. 24) можуть втрачати border після spliceRows.
+    const styleRef = ws.getRow(startRow);
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } }
+    };
+
+    // Записуємо рядки даних у 9..9+rowsData.length-1 і вирівнюємо форматування
     rowsData.forEach((vals, idx) => {
       const r = ws.getRow(startRow + idx);
       vals.forEach((v, colIdx) => {
-        r.getCell(colIdx + 1).value = v;
+        const col = colIdx + 1;
+        const cell = r.getCell(col);
+        const refCell = styleRef.getCell(col);
+        // Копіюємо стиль з еталону (border, numFmt, font, fill)
+        cloneCellStyle(refCell, cell);
+        // Гарантуємо рамку, навіть якщо в еталоні/шаблоні її немає
+        if (!cell.border || !cell.border.top || !cell.border.top.style) {
+          cell.border = thinBorder;
+        }
+        cell.value = v;
       });
     });
 
@@ -499,10 +518,24 @@
       try { ws.mergeCells(newF2, 1, newF2, 15); } catch (_) {}
     }
 
+    const styleRef = ws.getRow(startRow);
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } }
+    };
+
     rowsData.forEach((vals, idx) => {
       const r = ws.getRow(startRow + idx);
       vals.forEach((v, colIdx) => {
-        r.getCell(colIdx + 1).value = v;
+        const col = colIdx + 1;
+        const cell = r.getCell(col);
+        cloneCellStyle(styleRef.getCell(col), cell);
+        if (!cell.border || !cell.border.top || !cell.border.top.style) {
+          cell.border = thinBorder;
+        }
+        cell.value = v;
       });
     });
 
