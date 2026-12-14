@@ -407,10 +407,26 @@ function buildEditor() {
     toast('Позначте хоча б одну потребу.', 'warn');
     return;
   }
-  projectRows = chosen.map(n => ({
-    cells: mapNeedToFormRow(n, entMap).slice(),
-    selected: false
-  }));
+  projectRows = chosen.map(n => {
+    const cells = mapNeedToFormRow(n, entMap).slice();
+    // Гарантовано підставляємо «Загальна потреба, тис.» з БД (колонка H, індекс 7),
+    // навіть якщо кешований export-forma.js ще зі старим кодом.
+    let totalUsd = NaN;
+    if (n.total_usd != null && n.total_usd !== '') {
+      totalUsd = Number(n.total_usd);
+    }
+    if (!Number.isFinite(totalUsd) || totalUsd < 0) {
+      const qty = Number(n.quantity);
+      const price = Number(n.unit_price_usd != null ? n.unit_price_usd : n.unit_price);
+      if (Number.isFinite(qty) && Number.isFinite(price) && qty >= 0 && price >= 0) {
+        totalUsd = Math.round(qty * price * 100) / 100;
+      }
+    }
+    if (Number.isFinite(totalUsd) && totalUsd > 0) {
+      cells[7] = Math.round((totalUsd / 1000) * 100) / 100;
+    }
+    return { cells, selected: false };
+  });
   if (!agreementRows.length) agreementRows = [];
 
   activeSheet = 'projects';
